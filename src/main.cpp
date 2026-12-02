@@ -83,7 +83,7 @@ public:
     void move(int row, int col) { std::cout << "\x1b[" << row << ';' << col << 'H'; }
     void reset() { if (color_) std::cout << "\x1b[0m"; }
     void dim() { if (color_) std::cout << "\x1b[2m"; }
-    void style(const std::string& name) {
+    void style(const std::string& value) {
         if (!color_) return;
         static const std::unordered_map<std::string, std::string> codes = {
             {"black","30"},{"red","31"},{"green","32"},{"yellow","33"},
@@ -93,7 +93,28 @@ public:
             {"bright_cyan","96"},{"bright_white","97"},{"dim","2"},{"reverse","7"},
             {"default","0"},{"none","0"}
         };
-        auto it = codes.find(name);
+        // Accept #RRGGBB foreground colors and bg:#RRGGBB backgrounds.
+        const bool background = value.rfind("bg:", 0) == 0;
+        const std::string hex = background ? value.substr(3) : value;
+        if (hex.size() == 7 && hex[0] == '#') {
+            auto digit = [](char c) -> int {
+                if (c >= '0' && c <= '9') return c - '0';
+                if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+                if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+                return -1;
+            };
+            int rgb[3] = {};
+            for (int i = 0; i < 3; ++i) {
+                const int high = digit(hex[1 + i * 2]);
+                const int low = digit(hex[2 + i * 2]);
+                if (high < 0 || low < 0) return;
+                rgb[i] = high * 16 + low;
+            }
+            std::cout << "\x1b[" << (background ? "48" : "38") << ";2;"
+                      << rgb[0] << ';' << rgb[1] << ';' << rgb[2] << 'm';
+            return;
+        }
+        auto it = codes.find(value);
         if (it != codes.end()) std::cout << "\x1b[" << it->second << "m";
     }
     void cyan() { style("cyan"); }
@@ -206,9 +227,9 @@ private:
         std::string quotes = "\"'";
     };
     std::unordered_map<std::string, std::string> colors_ = {
-        {"keyword","cyan"},{"string","green"},{"number","yellow"},
-        {"comment","bright_black"},{"special","magenta"},
-        {"line_number","dim"},{"status_bar","reverse"}
+        {"keyword","#56B6C2"},{"string","#98C379"},{"number","#E5C07B"},
+        {"comment","#6B7280"},{"special","#C678DD"},
+        {"line_number","#7F848E"},{"status_bar","bg:#30343B"}
     };
     std::unordered_map<std::string, SyntaxDefinition> syntaxes_;
     std::filesystem::path syntaxDirectory_;
