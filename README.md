@@ -24,16 +24,16 @@ YSEdit reads `~/.yseditrc` at startup. If it does not exist, built-in defaults a
 syntax_dir = ~/.ysedit/syntax
 
 [color]
-keyword = cyan
-string = green
-number = yellow
-comment = bright_black
-special = magenta
-line_number = dim
-status_bar = reverse
+keyword = #56B6C2
+string = #98C379
+number = #E5C07B
+comment = #6B7280
+special = #C678DD
+line_number = #7F848E
+status_bar = bg:#30343B
 ```
 
-Supported color names are `black`, `red`, `green`, `yellow`, `blue`, `magenta`, `cyan`, `white`, their `bright_*` variants, `dim`, `reverse`, and `default`. The terminal's palette determines the actual hues. Set `NO_COLOR` to disable colors; `TERM=dumb` also disables them.
+Colors accept hexadecimal RGB values in `#RRGGBB` format. Use `bg:#RRGGBB` for a background color (for example, the status bar). Named ANSI colors such as `cyan`, `bright_black`, `dim`, `reverse`, and `default` remain supported for compatibility. Hex colors use 24-bit terminal color support. Set `NO_COLOR` to disable colors; `TERM=dumb` also disables them.
 
 ## Custom syntax definitions
 
