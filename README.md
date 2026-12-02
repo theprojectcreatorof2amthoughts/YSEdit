@@ -7,7 +7,7 @@
 - Opens and edits a file passed on the command line.
 - Saves with **Ctrl+S** and exits with **Ctrl+X** (Ctrl+Q remains an alias).
 - Prompts to save, discard, or cancel when exiting with unsaved changes.
-- Fetches Shay's machine-readable keyword list from the Shay repository at startup, so new language keywords can be highlighted without editing YSEdit.
+- Loads local syntax definitions from `~/.ysedit/syntax`, so additional languages can be highlighted without rebuilding YSEdit.
 - Arrow keys, Home/End, Page Up/Down, Backspace, and Delete.
 - Tab characters are preserved and displayed at 8-column tab stops; horizontal scrolling and cursor placement account for their visual width.
 - Interactive search with **Ctrl+F**, then **Ctrl+N** / **Ctrl+P** to jump between matches.
@@ -115,7 +115,7 @@ Install CMake and a MinGW-w64 C++ compiler in your MSYS2 environment, then:
 
 ## Project status
 
-YSEdit now has its first functional editor foundation. Syntax highlighting stays lightweight: YSEdit optionally uses `curl` to fetch the current Shay keyword manifest at startup and falls back to its built-in vocabulary when offline or when `curl` is unavailable.
+YSEdit now has its first functional editor foundation, configurable colors, and file-based syntax definitions. Syntax highlighting is loaded locally at startup and does not require network access.
 
 ## License
 
