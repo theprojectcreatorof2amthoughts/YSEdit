@@ -203,7 +203,7 @@ private:
         std::unordered_set<std::string> keywords;
         std::string lineComment;
         std::string extensions;
-        std::string quotes = "\\"'";
+        std::string quotes = "\"'";
     };
     std::unordered_map<std::string, std::string> colors_ = {
         {"keyword","cyan"},{"string","green"},{"number","yellow"},
