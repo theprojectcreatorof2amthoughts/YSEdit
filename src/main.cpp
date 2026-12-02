@@ -274,7 +274,7 @@ private:
         shay.lineComment = "#%";
         shay.keywords = {"$declr","$shaiiport","$shazport","brew","ifit","elseit","exec",
             "finish","forw","instxt","instxtexit","insval","inpvarforw","andit","orit",
-            "notit","true","false","$regint","$regdec","forlp","clsfor","ostat"};
+            "notit","true","false","!#","$regint","$regdec","forlp","clsfor","ostat"};
         syntaxes_["shay"] = std::move(shay);
         if (syntaxDirectory_.empty()) return;
         std::error_code ec;
