@@ -16,21 +16,49 @@
 - Syntax coloring for Shay keywords, strings, and numbers. Keyword highlighting uses the repository's `syntax/keywords.txt`; a built-in keyword set is used when fetching is unavailable.
 - Uses the terminal's own ANSI palette instead of fixed RGB colors.
 
-## Terminal-native colors
+## Configuration and themes
 
-YSEdit deliberately does not choose a theme or paint a solid background:
+YSEdit reads `~/.yseditrc` at startup. If it does not exist, built-in defaults are used. Example:
 
-| Element | Style |
-| --- | --- |
-| Normal text and background | Terminal defaults |
-| Shay keywords | ANSI cyan |
-| Strings | ANSI green |
-| Numbers | ANSI yellow |
-| Shay !# marker | ANSI magenta |
-| Line numbers | Dim |
-| Status/title bars | Reverse video |
+```ini
+syntax_dir = ~/.ysedit/syntax
 
-Because these are ANSI styles, the actual hues come from the user's terminal palette (Dracula, Nord, Solarized, and other terminal themes). Set the NO_COLOR environment variable to disable color output. TERM=dumb also disables colors.
+[color]
+keyword = cyan
+string = green
+number = yellow
+comment = bright_black
+special = magenta
+line_number = dim
+status_bar = reverse
+```
+
+Supported color names are `black`, `red`, `green`, `yellow`, `blue`, `magenta`, `cyan`, `white`, their `bright_*` variants, `dim`, `reverse`, and `default`. The terminal's palette determines the actual hues. Set `NO_COLOR` to disable colors; `TERM=dumb` also disables them.
+
+## Custom syntax definitions
+
+YSEdit loads every `.txt` file in `~/.ysedit/syntax` (or the directory set by `syntax_dir`). Definitions are plain text and do not require rebuilding YSEdit. Each file declares extensions, keywords, line comments, and string quote characters:
+
+```ini
+[syntax]
+name = Python
+extensions = .py, .pyw
+
+[keywords]
+def
+class
+return
+if
+else
+
+[comments]
+line = #
+
+[strings]
+quotes = "'"
+```
+
+The repository includes starter definitions in `syntax/` for Shay, Python, and C++. Copy or edit them in your personal syntax directory to customize highlighting. Unrecognized file extensions are displayed without syntax highlighting.
 
 ## Build
 
