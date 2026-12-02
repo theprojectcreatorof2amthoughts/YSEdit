@@ -7,7 +7,7 @@
 - Opens and edits a file passed on the command line.
 - Saves with **Ctrl+S** and exits with **Ctrl+X** (Ctrl+Q remains an alias).
 - Prompts to save, discard, or cancel when exiting with unsaved changes.
-- Fetches Shay's machine-readable keyword list from the Shay repository at startup, so new language keywords can be highlighted without editing YSEdit.
+- Loads local syntax definitions from `~/.ysedit/syntax`, so additional languages can be highlighted without rebuilding YSEdit.
 - Arrow keys, Home/End, Page Up/Down, Backspace, and Delete.
 - Tab characters are preserved and displayed at 8-column tab stops; horizontal scrolling and cursor placement account for their visual width.
 - Interactive search with **Ctrl+F**, then **Ctrl+N** / **Ctrl+P** to jump between matches.
@@ -16,21 +16,49 @@
 - Syntax coloring for Shay keywords, strings, and numbers. Keyword highlighting uses the repository's `syntax/keywords.txt`; a built-in keyword set is used when fetching is unavailable.
 - Uses the terminal's own ANSI palette instead of fixed RGB colors.
 
-## Terminal-native colors
+## Configuration and themes
 
-YSEdit deliberately does not choose a theme or paint a solid background:
+YSEdit reads `~/.yseditrc` at startup. If it does not exist, built-in defaults are used. Example:
 
-| Element | Style |
-| --- | --- |
-| Normal text and background | Terminal defaults |
-| Shay keywords | ANSI cyan |
-| Strings | ANSI green |
-| Numbers | ANSI yellow |
-| Shay !# marker | ANSI magenta |
-| Line numbers | Dim |
-| Status/title bars | Reverse video |
+```ini
+syntax_dir = ~/.ysedit/syntax
 
-Because these are ANSI styles, the actual hues come from the user's terminal palette (Dracula, Nord, Solarized, and other terminal themes). Set the NO_COLOR environment variable to disable color output. TERM=dumb also disables colors.
+[color]
+keyword = #56B6C2
+string = #98C379
+number = #E5C07B
+comment = #6B7280
+special = #C678DD
+line_number = #7F848E
+status_bar = bg:#30343B
+```
+
+Colors accept hexadecimal RGB values in `#RRGGBB` format. Use `bg:#RRGGBB` for a background color (for example, the status bar). Named ANSI colors such as `cyan`, `bright_black`, `dim`, `reverse`, and `default` remain supported for compatibility. Hex colors use 24-bit terminal color support. Set `NO_COLOR` to disable colors; `TERM=dumb` also disables them.
+
+## Custom syntax definitions
+
+YSEdit loads every `.txt` file in `~/.ysedit/syntax` (or the directory set by `syntax_dir`). Definitions are plain text and do not require rebuilding YSEdit. Each file declares extensions, keywords, line comments, and string quote characters:
+
+```ini
+[syntax]
+name = Python
+extensions = .py, .pyw
+
+[keywords]
+def
+class
+return
+if
+else
+
+[comments]
+line = #
+
+[strings]
+quotes = "'"
+```
+
+The repository includes starter definitions in `syntax/` for Shay, Python, and C++. Copy or edit them in your personal syntax directory to customize highlighting. Unrecognized file extensions are displayed without syntax highlighting.
 
 ## Build
 
@@ -87,7 +115,7 @@ Install CMake and a MinGW-w64 C++ compiler in your MSYS2 environment, then:
 
 ## Project status
 
-YSEdit now has its first functional editor foundation. Syntax highlighting stays lightweight: YSEdit optionally uses `curl` to fetch the current Shay keyword manifest at startup and falls back to its built-in vocabulary when offline or when `curl` is unavailable.
+YSEdit now has its first functional editor foundation, configurable colors, and file-based syntax definitions. Syntax highlighting is loaded locally at startup and does not require network access.
 
 ## License
 

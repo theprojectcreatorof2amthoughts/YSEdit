@@ -1,0 +1,44 @@
+[syntax]
+name = Python
+extensions = .py, .pyw
+
+[keywords]
+def
+class
+import
+from
+return
+if
+elif
+else
+for
+while
+try
+except
+finally
+with
+as
+lambda
+pass
+break
+continue
+yield
+async
+await
+True
+False
+None
+and
+or
+not
+in
+is
+raise
+global
+nonlocal
+
+[comments]
+line = #
+
+[strings]
+quotes = "'"
