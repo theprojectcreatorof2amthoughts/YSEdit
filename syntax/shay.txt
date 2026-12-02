@@ -1,0 +1,36 @@
+[syntax]
+name = Shay
+extensions = .shay, .shaii, .shaz
+
+[keywords]
+$declr
+$shaiiport
+$shazport
+$declrmthd
+$classfunc
+$doclass
+$regint
+$regdec
+brew
+ifit
+elseit
+exec
+finish
+forlp
+clsfor
+instxt
+instxtexit
+insval
+inpvarforw
+andit
+orit
+notit
+true
+false
+ostat
+
+[comments]
+line = #%
+
+[strings]
+quotes = "'"
