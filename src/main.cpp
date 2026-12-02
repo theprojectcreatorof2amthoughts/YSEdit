@@ -2,9 +2,11 @@
 #include <cstdlib>
 #include <cstdio>
 #include <fstream>
+#include <filesystem>
 #include <iostream>
 #include <string>
 #include <unordered_set>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 #ifdef _WIN32
@@ -81,10 +83,23 @@ public:
     void move(int row, int col) { std::cout << "\x1b[" << row << ';' << col << 'H'; }
     void reset() { if (color_) std::cout << "\x1b[0m"; }
     void dim() { if (color_) std::cout << "\x1b[2m"; }
-    void cyan() { if (color_) std::cout << "\x1b[36m"; }
-    void green() { if (color_) std::cout << "\x1b[32m"; }
-    void yellow() { if (color_) std::cout << "\x1b[33m"; }
-    void magenta() { if (color_) std::cout << "\x1b[35m"; }
+    void style(const std::string& name) {
+        if (!color_) return;
+        static const std::unordered_map<std::string, std::string> codes = {
+            {"black","30"},{"red","31"},{"green","32"},{"yellow","33"},
+            {"blue","34"},{"magenta","35"},{"cyan","36"},{"white","37"},
+            {"bright_black","90"},{"bright_red","91"},{"bright_green","92"},
+            {"bright_yellow","93"},{"bright_blue","94"},{"bright_magenta","95"},
+            {"bright_cyan","96"},{"bright_white","97"},{"dim","2"},{"reverse","7"},
+            {"default","0"},{"none","0"}
+        };
+        auto it = codes.find(name);
+        if (it != codes.end()) std::cout << "\\x1b[" << it->second << "m";
+    }
+    void cyan() { style("cyan"); }
+    void green() { style("green"); }
+    void yellow() { style("yellow"); }
+    void magenta() { style("magenta"); }
     void reverse() { if (color_) std::cout << "\x1b[7m"; }
     void hideCursor() { std::cout << "\x1b[?25l"; }
     void showCursor() { std::cout << "\x1b[?25h" << std::flush; }
@@ -167,7 +182,8 @@ public:
         if (filename_.empty()) filename_ = "[No Name]";
         else load();
         if (lines_.empty()) lines_.emplace_back();
-        loadSyntaxKeywords();
+        loadConfig();
+        loadSyntaxDefinitions();
     }
     void run() {
         while (!quit_) {
@@ -183,11 +199,19 @@ private:
     std::vector<std::string> lines_;
     int row_ = 0, col_ = 0, rowOffset_ = 0, colOffset_ = 0;
     bool dirty_ = false, quit_ = false;
-    std::unordered_set<std::string> keywords_ = {
-        "$declr", "$shaiiport", "$shazport", "brew", "ifit", "elseit", "exec",
-        "finish", "forw", "instxt", "instxtexit", "insval", "inpvarforw",
-        "andit", "orit", "notit", "true", "false"
+    struct SyntaxDefinition {
+        std::unordered_set<std::string> keywords;
+        std::string lineComment;
+        std::string extensions;
+        std::string quotes = "\\"'";
     };
+    std::unordered_map<std::string, std::string> colors_ = {
+        {"keyword","cyan"},{"string","green"},{"number","yellow"},
+        {"comment","bright_black"},{"special","magenta"},
+        {"line_number","dim"},{"status_bar","reverse"}
+    };
+    std::unordered_map<std::string, SyntaxDefinition> syntaxes_;
+    std::filesystem::path syntaxDirectory_;
     std::string message_ = "Ctrl-S save | Ctrl-X exit | Arrows move";
 
     void load() {
@@ -201,31 +225,110 @@ private:
         message_ = "Opened " + filename_;
     }
 
-    void loadSyntaxKeywords() {
-#ifdef _WIN32
-        const char* command = "curl -fsSL --max-time 3 \"https://raw.githubusercontent.com/theprojectcreatorof2amthoughts/Shay/main/syntax/keywords.txt\" 2>NUL";
-        FILE* pipe = _popen(command, "r");
-#else
-        const char* command = "curl -fsSL --max-time 3 \"https://raw.githubusercontent.com/theprojectcreatorof2amthoughts/Shay/main/syntax/keywords.txt\" 2>/dev/null";
-        FILE* pipe = popen(command, "r");
-#endif
-        if (!pipe) return;
+    static std::string trim(std::string value) {
+        const auto first = value.find_first_not_of(" \\t\\r\\n");
+        if (first == std::string::npos) return {};
+        const auto last = value.find_last_not_of(" \\t\\r\\n");
+        return value.substr(first, last - first + 1);
+    }
 
-        std::unordered_set<std::string> fetched;
-        char buffer[256];
-        while (std::fgets(buffer, sizeof(buffer), pipe)) {
-            std::string token(buffer);
-            const auto first = token.find_first_not_of(" \\t\\r\\n");
-            if (first == std::string::npos || token[first] == '#') continue;
-            const auto last = token.find_last_not_of(" \\t\\r\\n");
-            fetched.insert(token.substr(first, last - first + 1));
-        }
+    void loadConfig() {
 #ifdef _WIN32
-        const int status = _pclose(pipe);
+        const char* home = std::getenv("USERPROFILE");
 #else
-        const int status = pclose(pipe);
+        const char* home = std::getenv("HOME");
 #endif
-        if (status == 0 && !fetched.empty()) keywords_ = std::move(fetched);
+        if (!home || !*home) return;
+        const std::filesystem::path config = std::filesystem::path(home) / ".yseditrc";
+        std::ifstream in(config);
+        if (!in) {
+            syntaxDirectory_ = std::filesystem::path(home) / ".ysedit" / "syntax";
+            return;
+        }
+        std::string section, line;
+        while (std::getline(in, line)) {
+            line = trim(line);
+            if (line.empty() || line[0] == '#' || line[0] == ';') continue;
+            if (line.front() == '[' && line.back() == ']') {
+                section = line.substr(1, line.size() - 2);
+                continue;
+            }
+            const auto equals = line.find('=');
+            if (equals == std::string::npos) continue;
+            const std::string key = trim(line.substr(0, equals));
+            const std::string value = trim(line.substr(equals + 1));
+            if (section == "color") colors_[key] = value;
+            else if (key == "syntax_dir") {
+                std::string expanded = value;
+                if (expanded.rfind("~/", 0) == 0) expanded = std::string(home) + expanded.substr(1);
+                syntaxDirectory_ = expanded;
+            }
+        }
+        if (syntaxDirectory_.empty())
+            syntaxDirectory_ = std::filesystem::path(home) / ".ysedit" / "syntax";
+    }
+
+    void loadSyntaxDefinitions() {
+        SyntaxDefinition shay;
+        shay.extensions = ".shay,.shaii,.shaz";
+        shay.lineComment = "#%";
+        shay.keywords = {"$declr","$shaiiport","$shazport","brew","ifit","elseit","exec",
+            "finish","forw","instxt","instxtexit","insval","inpvarforw","andit","orit",
+            "notit","true","false","$regint","$regdec","forlp","clsfor","ostat"};
+        syntaxes_["shay"] = std::move(shay);
+        if (syntaxDirectory_.empty()) return;
+        std::error_code ec;
+        if (!std::filesystem::is_directory(syntaxDirectory_, ec)) return;
+        for (const auto& entry : std::filesystem::directory_iterator(syntaxDirectory_, ec)) {
+            if (ec || !entry.is_regular_file() || entry.path().extension() != ".txt") continue;
+            std::ifstream in(entry.path());
+            if (!in) continue;
+            SyntaxDefinition definition;
+            std::string section, line;
+            while (std::getline(in, line)) {
+                line = trim(line);
+                if (line.empty() || line[0] == '#' || line[0] == ';') continue;
+                if (line.front() == '[' && line.back() == ']') {
+                    section = line.substr(1, line.size() - 2);
+                    continue;
+                }
+                const auto equals = line.find('=');
+                if (equals != std::string::npos) {
+                    const std::string key = trim(line.substr(0, equals));
+                    const std::string value = trim(line.substr(equals + 1));
+                    if (key == "extensions") definition.extensions = value;
+                    else if (key == "line") definition.lineComment = value;
+                    else if (key == "quotes") definition.quotes = value;
+                    continue;
+                }
+                if (section == "keywords") definition.keywords.insert(line);
+                else if (section == "comments" && definition.lineComment.empty()) definition.lineComment = line;
+                else if (section == "strings" && line.size() == 1) definition.quotes += line;
+            }
+            if (!definition.extensions.empty())
+                syntaxes_[entry.path().stem().string()] = std::move(definition);
+        }
+    }
+
+    const SyntaxDefinition* syntaxForFile() const {
+        const std::string extension = std::filesystem::path(filename_).extension().string();
+        for (const auto& item : syntaxes_) {
+            std::string list = item.second.extensions;
+            std::size_t start = 0;
+            while (start <= list.size()) {
+                const auto comma = list.find(',', start);
+                const std::string candidate = trim(list.substr(start, comma == std::string::npos ? std::string::npos : comma - start));
+                if (candidate == extension) return &item.second;
+                if (comma == std::string::npos) break;
+                start = comma + 1;
+            }
+        }
+        return nullptr;
+    }
+
+    void applyColor(const std::string& key) {
+        auto it = colors_.find(key);
+        if (it != colors_.end()) terminal_.style(it->second);
     }
 
     bool save() {
@@ -406,63 +509,56 @@ private:
     }
 
     void drawSyntax(const std::string& line, int startColumn, int width) {
-        const bool shay = filename_.size() >= 5 &&
-            (filename_.substr(filename_.size() - 5) == ".shay" || filename_.substr(filename_.size() - 5) == "shaii");
+        const SyntaxDefinition* syntax = syntaxForFile();
         int visual = 0;
         const int endColumn = startColumn + width;
-
-        // Tabs remain single bytes in the file, but occupy cells up to the
-        // next 8-column tab stop on screen. Clip by visual columns so
-        // horizontal scrolling and cursor placement use the same coordinates.
-        auto emit = [&](char c) {
-            const int cells = c == '\t' ? 8 - (visual % 8) : 1;
+        auto emit = [&](char ch) {
+            const int cells = ch == '\\t' ? 8 - (visual % 8) : 1;
             for (int cell = 0; cell < cells; ++cell) {
                 if (visual >= startColumn && visual < endColumn)
-                    std::cout << (c == '\t' ? ' ' : c);
+                    std::cout << (ch == '\\t' ? ' ' : ch);
                 ++visual;
             }
         };
-
         for (int i = 0; i < static_cast<int>(line.size());) {
-            if (shay && line[i] == '!' && i + 1 < static_cast<int>(line.size()) && line[i + 1] == '#') {
-                terminal_.magenta();
-                emit(line[i++]);
-                emit(line[i++]);
+            if (syntax && !syntax->lineComment.empty() &&
+                line.compare(static_cast<std::size_t>(i), syntax->lineComment.size(), syntax->lineComment) == 0) {
+                applyColor("comment");
+                while (i < static_cast<int>(line.size())) emit(line[i++]);
                 terminal_.reset();
-                continue;
+                break;
             }
-            if (line[i] == '"' || line[i] == '\'') {
+            if (syntax && syntax->keywords.count("!#") && line.compare(static_cast<std::size_t>(i), 2, "!#") == 0) {
+                applyColor("special"); emit(line[i++]); emit(line[i++]); terminal_.reset(); continue;
+            }
+            if (syntax && syntax->quotes.find(line[i]) != std::string::npos) {
                 const char quote = line[i];
-                terminal_.green();
-                do {
-                    const char c = line[i++];
-                    emit(c);
-                    if (c == quote) break;
-                } while (i < static_cast<int>(line.size()));
-                terminal_.reset();
-                continue;
+                applyColor("string");
+                emit(line[i++]);
+                while (i < static_cast<int>(line.size())) {
+                    const char ch = line[i++]; emit(ch);
+                    if (ch == quote && (i < 2 || line[i - 2] != '\\\\')) break;
+                }
+                terminal_.reset(); continue;
             }
             if (line[i] >= '0' && line[i] <= '9') {
-                terminal_.yellow();
-                while (i < static_cast<int>(line.size()) && line[i] >= '0' && line[i] <= '9')
-                    emit(line[i++]);
-                terminal_.reset();
-                continue;
+                applyColor("number");
+                while (i < static_cast<int>(line.size()) && line[i] >= '0' && line[i] <= '9') emit(line[i++]);
+                terminal_.reset(); continue;
             }
             if (wordChar(line[i])) {
                 int end = i;
                 while (end < static_cast<int>(line.size()) && wordChar(line[end])) ++end;
                 const std::string word = line.substr(i, end - i);
-                const bool keyword = shay && keywords_.count(word) != 0;
-                if (keyword) terminal_.cyan();
+                if (syntax && syntax->keywords.count(word)) applyColor("keyword");
                 while (i < end) emit(line[i++]);
-                if (keyword) terminal_.reset();
-                continue;
+                terminal_.reset(); continue;
             }
             emit(line[i++]);
         }
         terminal_.reset();
     }
+
     void render() {
         auto [height, width] = terminal_.size();
         int bodyRows = std::max(1, height - 2);
@@ -476,7 +572,7 @@ private:
             colOffset_ = cursorVisualColumn - textWidth + 1;
 
         terminal_.hideCursor();
-        terminal_.move(1, 1); terminal_.reverse();
+        terminal_.move(1, 1); applyColor("status_bar");
         std::string title = " YSEdit " + std::string(dirty_ ? "[+]" : "") + " " + filename_;
         if (static_cast<int>(title.size()) > width) title.resize(width);
         std::cout << title;
@@ -487,7 +583,7 @@ private:
             int fileRow = rowOffset_ + screenRow;
             terminal_.move(screenRow + 2, 1);
             if (fileRow < static_cast<int>(lines_.size())) {
-                terminal_.dim();
+                applyColor("line_number");
                 std::string number = std::to_string(fileRow + 1);
                 std::cout << std::string(std::max(0, gutter - 1 - static_cast<int>(number.size())), ' ') << number << ' ';
                 terminal_.reset();
