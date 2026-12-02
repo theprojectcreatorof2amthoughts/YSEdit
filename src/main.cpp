@@ -94,7 +94,7 @@ public:
             {"default","0"},{"none","0"}
         };
         auto it = codes.find(name);
-        if (it != codes.end()) std::cout << "\\x1b[" << it->second << "m";
+        if (it != codes.end()) std::cout << "\x1b[" << it->second << "m";
     }
     void cyan() { style("cyan"); }
     void green() { style("green"); }
@@ -226,9 +226,9 @@ private:
     }
 
     static std::string trim(std::string value) {
-        const auto first = value.find_first_not_of(" \\t\\r\\n");
+        const auto first = value.find_first_not_of(" \t\r\n");
         if (first == std::string::npos) return {};
-        const auto last = value.find_last_not_of(" \\t\\r\\n");
+        const auto last = value.find_last_not_of(" \t\r\n");
         return value.substr(first, last - first + 1);
     }
 
@@ -513,10 +513,10 @@ private:
         int visual = 0;
         const int endColumn = startColumn + width;
         auto emit = [&](char ch) {
-            const int cells = ch == '\\t' ? 8 - (visual % 8) : 1;
+            const int cells = ch == '\t' ? 8 - (visual % 8) : 1;
             for (int cell = 0; cell < cells; ++cell) {
                 if (visual >= startColumn && visual < endColumn)
-                    std::cout << (ch == '\\t' ? ' ' : ch);
+                    std::cout << (ch == '\t' ? ' ' : ch);
                 ++visual;
             }
         };
@@ -537,7 +537,7 @@ private:
                 emit(line[i++]);
                 while (i < static_cast<int>(line.size())) {
                     const char ch = line[i++]; emit(ch);
-                    if (ch == quote && (i < 2 || line[i - 2] != '\\\\')) break;
+                    if (ch == quote && (i < 2 || line[i - 2] != '\\')) break;
                 }
                 terminal_.reset(); continue;
             }
