@@ -229,10 +229,11 @@ private:
         std::string lineComment;
         std::string extensions;
         std::string quotes = "\"'";
+        std::vector<std::string> variableDeclarations;
     };
     std::unordered_map<std::string, std::string> colors_ = {
         {"keyword","#56B6C2"},{"string","#98C379"},{"number","#E5C07B"},
-        {"comment","#6B7280"},{"special","#C678DD"},
+        {"comment","#6B7280"},{"special","#C678DD"},{"variable","#E06C75"},
         {"line_number","#7F848E"},{"status_bar","bg:#30343B"}
     };
     std::unordered_map<std::string, SyntaxDefinition> syntaxes_;
@@ -346,6 +347,17 @@ private:
                     if (key == "extensions") definition.extensions = value;
                     else if (key == "line") definition.lineComment = value;
                     else if (key == "quotes") definition.quotes = value;
+                    else if (key == "declarations") {
+                        std::size_t start = 0;
+                        while (start <= value.size()) {
+                            const auto comma = value.find(',', start);
+                            const std::string declaration = trim(value.substr(start,
+                                comma == std::string::npos ? std::string::npos : comma - start));
+                            if (!declaration.empty()) definition.variableDeclarations.push_back(declaration);
+                            if (comma == std::string::npos) break;
+                            start = comma + 1;
+                        }
+                    }
                     continue;
                 }
                 if (section == "keywords") definition.keywords.insert(line);
@@ -552,7 +564,173 @@ private:
     }
 
     static bool wordChar(char c) {
-        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || c == '$' || c == '!';
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || c == '(const std::string& line, int startColumn, int width) {
+        const SyntaxDefinition* syntax = syntaxForFile();
+        int visual = 0;
+        const int endColumn = startColumn + width;
+        auto emit = [&](char ch) {
+            const int cells = ch == '\t' ? 8 - (visual % 8) : 1;
+            for (int cell = 0; cell < cells; ++cell) {
+                if (visual >= startColumn && visual < endColumn)
+                    std::cout << (ch == '\t' ? ' ' : ch);
+                ++visual;
+            }
+        };
+        for (int i = 0; i < static_cast<int>(line.size());) {
+            if (syntax && !syntax->lineComment.empty() &&
+                line.compare(static_cast<std::size_t>(i), syntax->lineComment.size(), syntax->lineComment) == 0) {
+                applyColor("comment");
+                while (i < static_cast<int>(line.size())) emit(line[i++]);
+                terminal_.reset();
+                break;
+            }
+            if (syntax && syntax->keywords.count("!#") && line.compare(static_cast<std::size_t>(i), 2, "!#") == 0) {
+                applyColor("special"); emit(line[i++]); emit(line[i++]); terminal_.reset(); continue;
+            }
+            if (syntax && syntax->quotes.find(line[i]) != std::string::npos) {
+                const char quote = line[i];
+                applyColor("string");
+                emit(line[i++]);
+                while (i < static_cast<int>(line.size())) {
+                    const char ch = line[i++]; emit(ch);
+                    if (ch == quote && (i < 2 || line[i - 2] != '\\')) break;
+                }
+                terminal_.reset(); continue;
+            }
+            const bool startsNumber = (line[i] >= '0' && line[i] <= '9') ||
+                (line[i] == '.' && i + 1 < static_cast<int>(line.size()) &&
+                 line[i + 1] >= '0' && line[i + 1] <= '9');
+            if (startsNumber) {
+                int end = i;
+                if (line[end] == '0' && end + 1 < static_cast<int>(line.size()) &&
+                    (line[end + 1] == 'x' || line[end + 1] == 'X')) {
+                    end += 2;
+                    while (end < static_cast<int>(line.size()) &&
+                        std::isxdigit(static_cast<unsigned char>(line[end]))) ++end;
+                } else {
+                    while (end < static_cast<int>(line.size()) &&
+                        line[end] >= '0' && line[end] <= '9') ++end;
+                    if (end < static_cast<int>(line.size()) && line[end] == '.') {
+                        ++end;
+                        while (end < static_cast<int>(line.size()) &&
+                            line[end] >= '0' && line[end] <= '9') ++end;
+                    }
+                    if (end < static_cast<int>(line.size()) &&
+                        (line[end] == 'e' || line[end] == 'E')) {
+                        int exponent = end + 1;
+                        if (exponent < static_cast<int>(line.size()) &&
+                            (line[exponent] == '+' || line[exponent] == '-')) ++exponent;
+                        const int digits = exponent;
+                        while (exponent < static_cast<int>(line.size()) &&
+                            line[exponent] >= '0' && line[exponent] <= '9') ++exponent;
+                        if (exponent > digits) end = exponent;
+                    }
+                }
+                applyColor("number");
+                while (i < end) emit(line[i++]);
+                terminal_.reset(); continue;
+            }
+            if (wordChar(line[i])) {
+                int end = i;
+                while (end < static_cast<int>(line.size()) && wordChar(line[end])) ++end;
+                const std::string word = line.substr(i, end - i);
+                if (syntax && syntax->keywords.count(word)) applyColor("keyword");
+                else if (isDeclaredVariable(word, syntax)) applyColor("variable");
+                while (i < end) emit(line[i++]);
+                terminal_.reset(); continue;
+            }
+            emit(line[i++]);
+        }
+        terminal_.reset();
+    }
+
+    void render() {
+        auto [height, width] = terminal_.size();
+        int bodyRows = std::max(1, height - 2);
+        int gutter = std::max(4, static_cast<int>(std::to_string(rowOffset_ + height).size()) + 2);
+        if (row_ < rowOffset_) rowOffset_ = row_;
+        if (row_ >= rowOffset_ + bodyRows) rowOffset_ = row_ - bodyRows + 1;
+        int textWidth = std::max(1, width - gutter);
+        const int cursorVisualColumn = visualColumn(lines_[row_], col_);
+        if (cursorVisualColumn < colOffset_) colOffset_ = cursorVisualColumn;
+        if (cursorVisualColumn >= colOffset_ + textWidth)
+            colOffset_ = cursorVisualColumn - textWidth + 1;
+
+        terminal_.hideCursor();
+        terminal_.move(1, 1); applyColor("status_bar");
+        std::string title = " YSEdit " + std::string(dirty_ ? "[+]" : "") + " " + filename_;
+        if (static_cast<int>(title.size()) > width) title.resize(width);
+        std::cout << title;
+        for (int i = static_cast<int>(title.size()); i < width; ++i) std::cout << ' ';
+        terminal_.reset();
+
+        for (int screenRow = 0; screenRow < bodyRows; ++screenRow) {
+            int fileRow = rowOffset_ + screenRow;
+            terminal_.move(screenRow + 2, 1);
+            if (fileRow < static_cast<int>(lines_.size())) {
+                applyColor("line_number");
+                std::string number = std::to_string(fileRow + 1);
+                std::cout << std::string(std::max(0, gutter - 1 - static_cast<int>(number.size())), ' ') << number << ' ';
+                terminal_.reset();
+                drawSyntax(lines_[fileRow], colOffset_, textWidth);
+            } else { terminal_.dim(); std::cout << '~'; terminal_.reset(); }
+            std::cout << "\x1b[K";
+        }
+
+        terminal_.move(height - 1, 1); applyColor("status_bar");
+        std::string status = " " + message_;
+        if (static_cast<int>(status.size()) > width) status.resize(width);
+        std::cout << status;
+        for (int i = static_cast<int>(status.size()); i < width; ++i) std::cout << ' ';
+        terminal_.reset();
+
+        terminal_.move(height, 1);
+        std::string position = " " + std::to_string(row_ + 1) + ":" + std::to_string(col_ + 1) + (dirty_ ? "  Modified" : "  Saved");
+        if (static_cast<int>(position.size()) > width) position.resize(width);
+        std::cout << position << "\x1b[K";
+        terminal_.move(row_ - rowOffset_ + 2, gutter + cursorVisualColumn - colOffset_ + 1);
+        terminal_.showCursor();
+    }
+};
+} // namespace
+
+int main(int argc, char** argv) {
+    Editor editor(argc > 1 ? argv[1] : "");
+    editor.run();
+    return 0;
+}
+ || c == '!';
+    }
+
+    bool isDeclaredVariable(const std::string& name, const SyntaxDefinition* syntax) const {
+        if (!syntax || syntax->variableDeclarations.empty() || name.empty()) return false;
+        auto identifierChar = [](char c) {
+            return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                   (c >= '0' && c <= '9') || c == '_';
+        };
+        for (const auto& sourceLine : lines_) {
+            for (const auto& declaration : syntax->variableDeclarations) {
+                std::size_t position = 0;
+                while ((position = sourceLine.find(declaration, position)) != std::string::npos) {
+                    const bool leftBoundary = position == 0 ||
+                        !wordChar(sourceLine[position - 1]);
+                    const std::size_t afterDeclaration = position + declaration.size();
+                    const bool rightBoundary = afterDeclaration == sourceLine.size() ||
+                        !identifierChar(sourceLine[afterDeclaration]);
+                    if (leftBoundary && rightBoundary) {
+                        std::size_t start = afterDeclaration;
+                        while (start < sourceLine.size() &&
+                               (sourceLine[start] == ' ' || sourceLine[start] == '\t')) ++start;
+                        std::size_t end = start;
+                        while (end < sourceLine.size() && identifierChar(sourceLine[end])) ++end;
+                        if (end > start && sourceLine.substr(start, end - start) == name)
+                            return true;
+                    }
+                    position = afterDeclaration;
+                }
+            }
+        }
+        return false;
     }
 
     void drawSyntax(const std::string& line, int startColumn, int width) {
