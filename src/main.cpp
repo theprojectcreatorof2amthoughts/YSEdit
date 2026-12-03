@@ -673,6 +673,7 @@ private:
                 while (end < static_cast<int>(line.size()) && wordChar(line[end])) ++end;
                 const std::string word = line.substr(i, end - i);
                 if (syntax && syntax->keywords.count(word)) applyColor("keyword");
+                else if (isDeclaredVariable(word, syntax)) applyColor("variable");
                 while (i < end) emit(line[i++]);
                 terminal_.reset(); continue;
             }
