@@ -263,12 +263,17 @@ private:
         // MSYS2's HOME is POSIX-style; translate it before using std::filesystem
         // from this native MinGW executable.
         if (const char* home = std::getenv("HOME"); home && *home) {
-            FILE* pipe = _popen("cygpath -w \"$HOME\" 2>NUL", "r");
-            if (pipe) {
-                char buffer[4096];
-                if (std::fgets(buffer, sizeof(buffer), pipe))
-                    homePath = trim(buffer);
-                _pclose(pipe);
+            const std::string msysHome(home);
+            if (msysHome.find('"') == std::string::npos &&
+                msysHome.find('\n') == std::string::npos) {
+                const std::string command = "cygpath -w \"" + msysHome + "\" 2>NUL";
+                FILE* pipe = _popen(command.c_str(), "r");
+                if (pipe) {
+                    char buffer[4096];
+                    if (std::fgets(buffer, sizeof(buffer), pipe))
+                        homePath = trim(buffer);
+                    _pclose(pipe);
+                }
             }
         }
         if (homePath.empty()) {
