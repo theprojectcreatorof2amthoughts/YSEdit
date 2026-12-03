@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cctype>
 #include <cstdlib>
 #include <cstdio>
 #include <fstream>
@@ -94,8 +95,11 @@ public:
             {"default","0"},{"none","0"}
         };
         // Accept #RRGGBB foreground colors and bg:#RRGGBB backgrounds.
-        const bool background = value.rfind("bg:", 0) == 0;
-        const std::string hex = background ? value.substr(3) : value;
+        std::string normalized = value;
+        std::transform(normalized.begin(), normalized.end(), normalized.begin(),
+            [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        const bool background = normalized.rfind("bg:", 0) == 0;
+        const std::string hex = background ? normalized.substr(3) : normalized;
         if (hex.size() == 7 && hex[0] == '#') {
             auto digit = [](char c) -> int {
                 if (c >= '0' && c <= '9') return c - '0';
@@ -312,7 +316,7 @@ private:
         shay.lineComment = "#%";
         shay.keywords = {"$declr","$shaiiport","$shazport","brew","ifit","elseit","exec",
             "finish","forw","instxt","instxtexit","insval","inpvarforw","andit","orit",
-            "notit","true","false","!#","$regint","$regdec","forlp","clsfor","ostat"};
+            "notit","true","false","!#","$regint","$regdec","forlp","clsfor","ostat","osec"};
         syntaxes_["shay"] = std::move(shay);
         if (syntaxDirectory_.empty()) return;
         std::error_code ec;
@@ -579,9 +583,37 @@ private:
                 }
                 terminal_.reset(); continue;
             }
-            if (line[i] >= '0' && line[i] <= '9') {
+            const bool startsNumber = (line[i] >= '0' && line[i] <= '9') ||
+                (line[i] == '.' && i + 1 < static_cast<int>(line.size()) &&
+                 line[i + 1] >= '0' && line[i + 1] <= '9');
+            if (startsNumber) {
+                int end = i;
+                if (line[end] == '0' && end + 1 < static_cast<int>(line.size()) &&
+                    (line[end + 1] == 'x' || line[end + 1] == 'X')) {
+                    end += 2;
+                    while (end < static_cast<int>(line.size()) &&
+                        std::isxdigit(static_cast<unsigned char>(line[end]))) ++end;
+                } else {
+                    while (end < static_cast<int>(line.size()) &&
+                        line[end] >= '0' && line[end] <= '9') ++end;
+                    if (end < static_cast<int>(line.size()) && line[end] == '.') {
+                        ++end;
+                        while (end < static_cast<int>(line.size()) &&
+                            line[end] >= '0' && line[end] <= '9') ++end;
+                    }
+                    if (end < static_cast<int>(line.size()) &&
+                        (line[end] == 'e' || line[end] == 'E')) {
+                        int exponent = end + 1;
+                        if (exponent < static_cast<int>(line.size()) &&
+                            (line[exponent] == '+' || line[exponent] == '-')) ++exponent;
+                        const int digits = exponent;
+                        while (exponent < static_cast<int>(line.size()) &&
+                            line[exponent] >= '0' && line[exponent] <= '9') ++exponent;
+                        if (exponent > digits) end = exponent;
+                    }
+                }
                 applyColor("number");
-                while (i < static_cast<int>(line.size()) && line[i] >= '0' && line[i] <= '9') emit(line[i++]);
+                while (i < end) emit(line[i++]);
                 terminal_.reset(); continue;
             }
             if (wordChar(line[i])) {
