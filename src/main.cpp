@@ -229,10 +229,11 @@ private:
         std::string lineComment;
         std::string extensions;
         std::string quotes = "\"'";
+        std::vector<std::string> variableDeclarations;
     };
     std::unordered_map<std::string, std::string> colors_ = {
         {"keyword","#56B6C2"},{"string","#98C379"},{"number","#E5C07B"},
-        {"comment","#6B7280"},{"special","#C678DD"},
+        {"comment","#6B7280"},{"special","#C678DD"},{"variable","#E06C75"},
         {"line_number","#7F848E"},{"status_bar","bg:#30343B"}
     };
     std::unordered_map<std::string, SyntaxDefinition> syntaxes_;
@@ -346,6 +347,17 @@ private:
                     if (key == "extensions") definition.extensions = value;
                     else if (key == "line") definition.lineComment = value;
                     else if (key == "quotes") definition.quotes = value;
+                    else if (key == "declarations") {
+                        std::size_t start = 0;
+                        while (start <= value.size()) {
+                            const auto comma = value.find(',', start);
+                            const std::string declaration = trim(value.substr(start,
+                                comma == std::string::npos ? std::string::npos : comma - start));
+                            if (!declaration.empty()) definition.variableDeclarations.push_back(declaration);
+                            if (comma == std::string::npos) break;
+                            start = comma + 1;
+                        }
+                    }
                     continue;
                 }
                 if (section == "keywords") definition.keywords.insert(line);
@@ -552,7 +564,42 @@ private:
     }
 
     static bool wordChar(char c) {
-        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || c == '$' || c == '!';
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+               c == '_' || c == '$' || c == '!';
+    }
+
+    bool isDeclaredVariable(const std::string& name, const SyntaxDefinition* syntax) const {
+        if (!syntax || syntax->variableDeclarations.empty() || name.empty()) return false;
+        auto identifierChar = [](char c) {
+            return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                   (c >= '0' && c <= '9') || c == '_';
+        };
+        for (const auto& sourceLine : lines_) {
+            for (const auto& declaration : syntax->variableDeclarations) {
+                std::size_t position = 0;
+                while ((position = sourceLine.find(declaration, position)) != std::string::npos) {
+                    const bool leftBoundary = position == 0 ||
+                        !wordChar(sourceLine[position - 1]);
+                    const std::size_t afterDeclaration = position + declaration.size();
+                    const bool rightBoundary = afterDeclaration == sourceLine.size() ||
+                        !identifierChar(sourceLine[afterDeclaration]);
+                    if (leftBoundary && rightBoundary) {
+                        std::size_t variableStart = afterDeclaration;
+                        while (variableStart < sourceLine.size() &&
+                               (sourceLine[variableStart] == ' ' || sourceLine[variableStart] == '\t'))
+                            ++variableStart;
+                        std::size_t variableEnd = variableStart;
+                        while (variableEnd < sourceLine.size() &&
+                               identifierChar(sourceLine[variableEnd])) ++variableEnd;
+                        if (variableEnd > variableStart &&
+                            sourceLine.substr(variableStart, variableEnd - variableStart) == name)
+                            return true;
+                    }
+                    position = afterDeclaration;
+                }
+            }
+        }
+        return false;
     }
 
     void drawSyntax(const std::string& line, int startColumn, int width) {
@@ -626,6 +673,7 @@ private:
                 while (end < static_cast<int>(line.size()) && wordChar(line[end])) ++end;
                 const std::string word = line.substr(i, end - i);
                 if (syntax && syntax->keywords.count(word)) applyColor("keyword");
+                else if (isDeclaredVariable(word, syntax)) applyColor("variable");
                 while (i < end) emit(line[i++]);
                 terminal_.reset(); continue;
             }
