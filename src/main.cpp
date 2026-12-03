@@ -254,16 +254,33 @@ private:
     }
 
     void loadConfig() {
+        std::string homePath;
 #ifdef _WIN32
-        const char* home = std::getenv("USERPROFILE");
+        // MSYS2's HOME is POSIX-style; translate it before using std::filesystem
+        // from this native MinGW executable.
+        if (const char* home = std::getenv("HOME"); home && *home) {
+            FILE* pipe = _popen("cygpath -w \"$HOME\" 2>NUL", "r");
+            if (pipe) {
+                char buffer[4096];
+                if (std::fgets(buffer, sizeof(buffer), pipe))
+                    homePath = trim(buffer);
+                _pclose(pipe);
+            }
+        }
+        if (homePath.empty()) {
+            if (const char* profile = std::getenv("USERPROFILE"); profile && *profile)
+                homePath = profile;
+        }
 #else
-        const char* home = std::getenv("HOME");
+        if (const char* home = std::getenv("HOME"); home && *home)
+            homePath = home;
 #endif
-        if (!home || !*home) return;
-        const std::filesystem::path config = std::filesystem::path(home) / ".yseditrc";
+        if (homePath.empty()) return;
+        const std::filesystem::path homeDirectory(homePath);
+        const std::filesystem::path config = homeDirectory / ".yseditrc";
         std::ifstream in(config);
         if (!in) {
-            syntaxDirectory_ = std::filesystem::path(home) / ".ysedit" / "syntax";
+            syntaxDirectory_ = homeDirectory / ".ysedit" / "syntax;
             return;
         }
         std::string section, line;
@@ -281,12 +298,12 @@ private:
             if (section == "color") colors_[key] = value;
             else if (key == "syntax_dir") {
                 std::string expanded = value;
-                if (expanded.rfind("~/", 0) == 0) expanded = std::string(home) + expanded.substr(1);
+                if (expanded.rfind("~/", 0) == 0) expanded = homeDirectory.string() + expanded.substr(1);
                 syntaxDirectory_ = expanded;
             }
         }
         if (syntaxDirectory_.empty())
-            syntaxDirectory_ = std::filesystem::path(home) / ".ysedit" / "syntax";
+            syntaxDirectory_ = homeDirectory / ".ysedit" / "syntax;
     }
 
     void loadSyntaxDefinitions() {
@@ -613,7 +630,7 @@ private:
             std::cout << "\x1b[K";
         }
 
-        terminal_.move(height - 1, 1); terminal_.reverse();
+        terminal_.move(height - 1, 1); applyColor("status_bar");
         std::string status = " " + message_;
         if (static_cast<int>(status.size()) > width) status.resize(width);
         std::cout << status;
