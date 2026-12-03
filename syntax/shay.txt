@@ -28,6 +28,7 @@ notit
 true
 false
 ostat
+osec
 
 [comments]
 line = #%
