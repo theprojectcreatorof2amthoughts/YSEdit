@@ -284,7 +284,7 @@ private:
         const std::filesystem::path config = homeDirectory / ".yseditrc";
         std::ifstream in(config);
         if (!in) {
-            syntaxDirectory_ = homeDirectory / ".ysedit" / "syntax;
+            syntaxDirectory_ = homeDirectory / ".ysedit" / "syntax"
             return;
         }
         std::string section, line;
@@ -307,7 +307,7 @@ private:
             }
         }
         if (syntaxDirectory_.empty())
-            syntaxDirectory_ = homeDirectory / ".ysedit" / "syntax;
+            syntaxDirectory_ = homeDirectory / ".ysedit" / "syntax"
     }
 
     void loadSyntaxDefinitions() {
