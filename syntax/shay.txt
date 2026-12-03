@@ -35,3 +35,6 @@ line = #%
 
 [strings]
 quotes = "'"
+
+[variables]
+declarations = $regint, $regdec, brew
