@@ -119,4 +119,4 @@ YSEdit now has its first functional editor foundation, configurable colors, and 
 
 ## License
 
-GPL-3.0. See LICENSE.
+GPL-3.0. See [LICENSE](LICENSE).
