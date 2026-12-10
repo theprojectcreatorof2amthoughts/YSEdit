@@ -684,6 +684,13 @@ private:
                         section->second.begin(), section->second.end());
             }
         }
+        std::sort(activeConditionalTokens.begin(), activeConditionalTokens.end(),
+            [](const std::string& a, const std::string& b) {
+                return a.size() > b.size();
+            });
+        activeConditionalTokens.erase(
+            std::unique(activeConditionalTokens.begin(), activeConditionalTokens.end()),
+            activeConditionalTokens.end());
         int visual = 0;
         const int endColumn = startColumn + width;
         auto emit = [&](char ch) {
