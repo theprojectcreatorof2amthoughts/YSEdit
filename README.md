@@ -13,7 +13,7 @@
 - Interactive search with **Ctrl+F**, then **Ctrl+N** / **Ctrl+P** to jump between matches.
 - Line numbers, filename/status bar, and a modified indicator.
 - Restores the shell's previous terminal screen and cursor on exit, like nano.
-- Syntax coloring for Shay keywords, strings, and numbers. Keyword highlighting uses the repository's `syntax/keywords.txt`; a built-in keyword set is used when fetching is unavailable.
+- Syntax coloring is driven by local `.txt` syntax definitions, including keywords, comments, strings, numbers, variables, and configurable literal-token categories.
 - Uses the terminal's own ANSI palette instead of fixed RGB colors.
 
 ## Configuration and themes
