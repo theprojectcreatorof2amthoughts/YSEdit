@@ -1,0 +1,79 @@
+[syntax]
+name = Y++
+extensions = .ysrpp, .ysrc, .ypp
+
+[keywords]
+dodef
+when
+else
+stat
+finl
+mainfunc
+num
+dec
+stash
+class
+public
+private
+protected
+static
+const
+return
+for
+while
+break
+continue
+
+[special]
+!#
+$#
+
+[suffix]
+ytd::
+
+[brackets]
+{
+}
+(
+)
+[
+]
+
+[math]
++
+-
+*
+/
+%
+==
+!=
+<
+>
+<=
+>=
+=
+++
+--
+
+[strings]
+quotes = "'"
+
+[comments]
+line = //
+
+[if]
+if !#entryuse follw <inout> use [inout]
+if !#entryuse follw <err> use [err]
+if !#entryuse follw <extlib> use [ext]
+
+[inout]
+writescrn
+!#inptype
+ytd::yin
+ytd::yout
+
+[err]
+ytd::yerr
+
+[ext]
+ytd::filsv
