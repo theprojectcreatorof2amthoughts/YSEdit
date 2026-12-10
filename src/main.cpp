@@ -714,6 +714,7 @@ private:
     void drawSyntax(const std::string& line, int startColumn, int width) {
         const SyntaxDefinition* syntax = syntaxForFile();
         std::vector<std::string> activeConditionalTokens;
+        std::unordered_map<std::string, std::string> activeConditionalTokenCategories;
         std::unordered_map<std::string, std::string> activeConditionalColors;
         if (syntax) {
             for (const auto& rule : syntax->conditionalColorRules) {
@@ -723,9 +724,12 @@ private:
             for (const auto& rule : syntax->conditionalRules) {
                 if (!entryIsImported(rule.entry)) continue;
                 const auto section = syntax->conditionalSections.find(rule.section);
-                if (section != syntax->conditionalSections.end())
+                if (section != syntax->conditionalSections.end()) {
                     activeConditionalTokens.insert(activeConditionalTokens.end(),
                         section->second.begin(), section->second.end());
+                    for (const auto& token : section->second)
+                        activeConditionalTokenCategories[token] = rule.section;
+                }
             }
         }
         std::sort(activeConditionalTokens.begin(), activeConditionalTokens.end(),
@@ -781,7 +785,13 @@ private:
             // Entry-dependent tokens are enabled only when their entry is imported.
             std::string token;
             if (syntax && matches(activeConditionalTokens, i, token)) {
-                applyColor("conditional", &activeConditionalColors);
+                const auto category = activeConditionalTokenCategories.find(token);
+                const std::string colorCategory = category == activeConditionalTokenCategories.end()
+                    ? "conditional" : category->second;
+                if (activeConditionalColors.count(colorCategory))
+                    applyColor(colorCategory, &activeConditionalColors);
+                else
+                    applyColor("conditional");
                 for (char ch : token) emit(ch);
                 i += static_cast<int>(token.size());
                 terminal_.reset();
