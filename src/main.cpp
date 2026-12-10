@@ -400,7 +400,7 @@ private:
                                 const auto quoteEnd = quoteStart == std::string::npos
                                     ? std::string::npos : line.find('\'', quoteStart + 1);
                                 if (quoteStart != std::string::npos && quoteEnd != std::string::npos) {
-                                    const auto colorStart = line.find_first_not_of(" \\t", quoteEnd + 1);
+                                    const auto colorStart = line.find_first_not_of(" \t", quoteEnd + 1);
                                     if (colorStart != std::string::npos) {
                                         SyntaxDefinition::ConditionalColorRule rule;
                                         rule.entry = trim(line.substr(conditionPrefix.size(),
