@@ -752,27 +752,26 @@ private:
             return false;
         };
         for (int i = 0; i < static_cast<int>(line.size());) {
-            // Conditional color rules target the entry name inside its import
-            // directive, not every occurrence of that identifier in the file.
+            // Conditional color rules target only the imported entry name
+            // between angle brackets in !#entryuse <entry>.
             bool coloredEntryName = false;
-            if (syntax && line.compare(static_cast<std::size_t>(i), 10, "!#entryuse") == 0) {
-                const auto open = line.find('<', static_cast<std::size_t>(i) + 10);
-                const auto close = open == std::string::npos ? std::string::npos : line.find('>', open + 1);
-                if (open != std::string::npos && close != std::string::npos) {
-                    const std::string importedName = trim(line.substr(open + 1, close - open - 1));
-                    if (static_cast<std::size_t>(i) == open - (open - static_cast<std::size_t>(i))) {
+            if (syntax) {
+                const auto directive = line.find("!#entryuse");
+                if (directive != std::string::npos) {
+                    const auto open = line.find('<', directive + 10);
+                    const auto close = open == std::string::npos
+                        ? std::string::npos : line.find('>', open + 1);
+                    if (open != std::string::npos && close != std::string::npos &&
+                        i == static_cast<int>(open + 1)) {
+                        const std::string importedName =
+                            trim(line.substr(open + 1, close - open - 1));
                         for (const auto& rule : activeConditionalColors) {
-                            if (rule.entry == importedName && rule.token == importedName &&
-                                static_cast<std::size_t>(i) == line.find("!#entryuse")) {
-                                const int tokenStart = static_cast<int>(open + 1);
-                                const int tokenEnd = static_cast<int>(close);
-                                if (i == tokenStart) {
-                                    terminal_.style(rule.color);
-                                    for (; i < tokenEnd; ++i) emit(line[i]);
-                                    terminal_.reset();
-                                    coloredEntryName = true;
-                                    break;
-                                }
+                            if (rule.entry == importedName && rule.token == importedName) {
+                                terminal_.style(rule.color);
+                                while (i < static_cast<int>(close)) emit(line[i++]);
+                                terminal_.reset();
+                                coloredEntryName = true;
+                                break;
                             }
                         }
                     }
