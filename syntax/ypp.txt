@@ -65,6 +65,7 @@ line = //
 if !#entryuse follw <inout> use [inout]
 if !#entryuse follw <err> use [err]
 if !#entryuse follw <extlib> use [ext]
+if <inout> presnt colr 'inout' #1325ab
 
 [inout]
 writescrn
