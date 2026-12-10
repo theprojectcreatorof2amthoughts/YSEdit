@@ -238,7 +238,13 @@ private:
             std::string entry;
             std::string section;
         };
+        struct ConditionalColorRule {
+            std::string entry;
+            std::string category;
+            std::string color;
+        };
         std::vector<ConditionalRule> conditionalRules;
+        std::vector<ConditionalColorRule> conditionalColorRules;
         std::unordered_map<std::string, std::vector<std::string>> conditionalSections;
     };
     std::unordered_map<std::string, std::string> colors_ = {
@@ -382,6 +388,31 @@ private:
                                 }
                             }
                         }
+                    } else {
+                        const std::string colorPrefix = "if <";
+                        if (line.rfind(colorPrefix, 0) == 0) {
+                            const auto entryEnd = line.find('>', colorPrefix.size());
+                            if (entryEnd != std::string::npos) {
+                                const auto present = line.find("presnt colr '", entryEnd + 1);
+                                if (present != std::string::npos) {
+                                    const auto categoryEnd = line.find('\'', present + 13);
+                                    if (categoryEnd != std::string::npos) {
+                                        const auto colorStart = line.find_first_not_of(" \t", categoryEnd + 1);
+                                        if (colorStart != std::string::npos) {
+                                            SyntaxDefinition::ConditionalColorRule rule;
+                                            rule.entry = trim(line.substr(colorPrefix.size(),
+                                                entryEnd - colorPrefix.size()));
+                                            rule.category = trim(line.substr(present + 13,
+                                                categoryEnd - (present + 13)));
+                                            rule.color = trim(line.substr(colorStart));
+                                            if (!rule.entry.empty() && !rule.category.empty() &&
+                                                !rule.color.empty())
+                                                definition.conditionalColorRules.push_back(std::move(rule));
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                     continue;
                 }
@@ -441,7 +472,15 @@ private:
         return nullptr;
     }
 
-    void applyColor(const std::string& key) {
+    void applyColor(const std::string& key,
+                    const std::unordered_map<std::string, std::string>* overrides = nullptr) {
+        if (overrides) {
+            auto overrideIt = overrides->find(key);
+            if (overrideIt != overrides->end()) {
+                terminal_.style(overrideIt->second);
+                return;
+            }
+        }
         auto it = colors_.find(key);
         if (it != colors_.end()) terminal_.style(it->second);
     }
@@ -675,7 +714,12 @@ private:
     void drawSyntax(const std::string& line, int startColumn, int width) {
         const SyntaxDefinition* syntax = syntaxForFile();
         std::vector<std::string> activeConditionalTokens;
+        std::unordered_map<std::string, std::string> activeConditionalColors;
         if (syntax) {
+            for (const auto& rule : syntax->conditionalColorRules) {
+                if (entryIsImported(rule.entry))
+                    activeConditionalColors[rule.category] = rule.color;
+            }
             for (const auto& rule : syntax->conditionalRules) {
                 if (!entryIsImported(rule.entry)) continue;
                 const auto section = syntax->conditionalSections.find(rule.section);
@@ -716,14 +760,14 @@ private:
         for (int i = 0; i < static_cast<int>(line.size());) {
             if (syntax && !syntax->lineComment.empty() &&
                 line.compare(static_cast<std::size_t>(i), syntax->lineComment.size(), syntax->lineComment) == 0) {
-                applyColor("comment");
+                applyColor("comment", &activeConditionalColors);
                 while (i < static_cast<int>(line.size())) emit(line[i++]);
                 terminal_.reset();
                 break;
             }
             if (syntax && syntax->quotes.find(line[i]) != std::string::npos) {
                 const char quote = line[i];
-                applyColor("string");
+                applyColor("string", &activeConditionalColors);
                 emit(line[i++]);
                 while (i < static_cast<int>(line.size())) {
                     const char ch = line[i++];
@@ -737,7 +781,7 @@ private:
             // Entry-dependent tokens are enabled only when their entry is imported.
             std::string token;
             if (syntax && matches(activeConditionalTokens, i, token)) {
-                applyColor("conditional");
+                applyColor("conditional", &activeConditionalColors);
                 for (char ch : token) emit(ch);
                 i += static_cast<int>(token.size());
                 terminal_.reset();
@@ -745,28 +789,28 @@ private:
             }
             // Configured tokens are matched longest-first, so @%$ wins over @%.
             if (syntax && matches(syntax->specialTokens, i, token)) {
-                applyColor("special");
+                applyColor("special", &activeConditionalColors);
                 for (char ch : token) emit(ch);
                 i += static_cast<int>(token.size());
                 terminal_.reset();
                 continue;
             }
             if (syntax && matches(syntax->suffixTokens, i, token)) {
-                applyColor("suffix");
+                applyColor("suffix", &activeConditionalColors);
                 for (char ch : token) emit(ch);
                 i += static_cast<int>(token.size());
                 terminal_.reset();
                 continue;
             }
             if (syntax && matches(syntax->bracketTokens, i, token)) {
-                applyColor("bracket");
+                applyColor("bracket", &activeConditionalColors);
                 for (char ch : token) emit(ch);
                 i += static_cast<int>(token.size());
                 terminal_.reset();
                 continue;
             }
             if (syntax && matches(syntax->mathTokens, i, token)) {
-                applyColor("math");
+                applyColor("math", &activeConditionalColors);
                 for (char ch : token) emit(ch);
                 i += static_cast<int>(token.size());
                 terminal_.reset();
@@ -799,7 +843,7 @@ private:
                         if (exponent > digits) end = exponent;
                     }
                 }
-                applyColor("number");
+                applyColor("number", &activeConditionalColors);
                 while (i < end) emit(line[i++]);
                 terminal_.reset();
                 continue;
@@ -808,8 +852,8 @@ private:
                 int end = i;
                 while (end < static_cast<int>(line.size()) && wordChar(line[end])) ++end;
                 const std::string word = line.substr(i, end - i);
-                if (syntax && syntax->keywords.count(word)) applyColor("keyword");
-                else if (isDeclaredVariable(word, syntax)) applyColor("variable");
+                if (syntax && syntax->keywords.count(word)) applyColor("keyword", &activeConditionalColors);
+                else if (isDeclaredVariable(word, syntax)) applyColor("variable", &activeConditionalColors);
                 while (i < end) emit(line[i++]);
                 terminal_.reset();
                 continue;
