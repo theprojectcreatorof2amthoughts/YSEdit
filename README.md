@@ -42,8 +42,8 @@ YSEdit loads every `.txt` file in `~/.ysedit/syntax` (or the directory set by `s
 - `[syntax]`: `name` and comma-separated `extensions`.
 - `[keywords]`: one keyword per line.
 - `[special]`, `[suffix]`, `[brackets]`, and `[math]`: one literal token per line.
-- `[if]`: entry-dependent rules in the form `if !#entryuse follw <entry-name> use [section-name]`. The referenced section is activated only when the source contains a matching `!#entryuse <entry-name>` directive.
-- Any section referenced by an `[if]` rule (such as `[inout]` or `[err]`): one literal token per line. Activated tokens use the configurable `conditional` color.
+- `[if]`: entry-dependent rules in either form: `if !#entryuse follw <entry-name> use [section-name]` activates a token section, while `if <entry-name> presnt colr 'category' #RRGGBB` overrides a color category when that entry is imported.
+- Any section referenced by an `[if]` token rule (such as `[inout]` or `[err]`): one literal token per line. Activated tokens use the configurable `conditional` color unless that category has an active conditional color override.
 - `[comments]`: `line = ...` for a line-comment prefix.
 - `[strings]`: `quotes = ...` for the quote characters to recognize.
 - `[variables]`: `declarations = ...` for comma-separated declaration keywords.
