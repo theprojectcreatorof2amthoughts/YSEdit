@@ -238,7 +238,13 @@ private:
             std::string entry;
             std::string section;
         };
+        struct ConditionalColorRule {
+            std::string entry;
+            std::string token;
+            std::string color;
+        };
         std::vector<ConditionalRule> conditionalRules;
+        std::vector<ConditionalColorRule> conditionalColorRules;
         std::unordered_map<std::string, std::vector<std::string>> conditionalSections;
     };
     std::unordered_map<std::string, std::string> colors_ = {
@@ -379,6 +385,33 @@ private:
                                         sectionEnd - (useStart + 5)));
                                     if (!rule.entry.empty() && !rule.section.empty())
                                         definition.conditionalRules.push_back(std::move(rule));
+                                }
+                            }
+                        }
+                    } else {
+                        // Example: if <inout> presnt colr 'inout' #1325ab
+                        const std::string conditionPrefix = "if <";
+                        if (line.rfind(conditionPrefix, 0) == 0) {
+                            const auto entryEnd = line.find('>', conditionPrefix.size());
+                            const auto colorKeyword = line.find("presnt colr", entryEnd == std::string::npos
+                                ? conditionPrefix.size() : entryEnd + 1);
+                            if (entryEnd != std::string::npos && colorKeyword != std::string::npos) {
+                                const auto quoteStart = line.find('\'', colorKeyword + 11);
+                                const auto quoteEnd = quoteStart == std::string::npos
+                                    ? std::string::npos : line.find('\'', quoteStart + 1);
+                                if (quoteStart != std::string::npos && quoteEnd != std::string::npos) {
+                                    const auto colorStart = line.find_first_not_of(" \\t", quoteEnd + 1);
+                                    if (colorStart != std::string::npos) {
+                                        SyntaxDefinition::ConditionalColorRule rule;
+                                        rule.entry = trim(line.substr(conditionPrefix.size(),
+                                            entryEnd - conditionPrefix.size()));
+                                        rule.token = line.substr(quoteStart + 1,
+                                            quoteEnd - quoteStart - 1);
+                                        rule.color = trim(line.substr(colorStart));
+                                        if (!rule.entry.empty() && !rule.token.empty() &&
+                                            !rule.color.empty())
+                                            definition.conditionalColorRules.push_back(std::move(rule));
+                                    }
                                 }
                             }
                         }
@@ -675,6 +708,7 @@ private:
     void drawSyntax(const std::string& line, int startColumn, int width) {
         const SyntaxDefinition* syntax = syntaxForFile();
         std::vector<std::string> activeConditionalTokens;
+        std::vector<SyntaxDefinition::ConditionalColorRule> activeConditionalColors;
         if (syntax) {
             for (const auto& rule : syntax->conditionalRules) {
                 if (!entryIsImported(rule.entry)) continue;
@@ -682,6 +716,10 @@ private:
                 if (section != syntax->conditionalSections.end())
                     activeConditionalTokens.insert(activeConditionalTokens.end(),
                         section->second.begin(), section->second.end());
+            }
+            for (const auto& rule : syntax->conditionalColorRules) {
+                if (entryIsImported(rule.entry))
+                    activeConditionalColors.push_back(rule);
             }
         }
         std::sort(activeConditionalTokens.begin(), activeConditionalTokens.end(),
@@ -714,6 +752,33 @@ private:
             return false;
         };
         for (int i = 0; i < static_cast<int>(line.size());) {
+            // Conditional color rules target the entry name inside its import
+            // directive, not every occurrence of that identifier in the file.
+            bool coloredEntryName = false;
+            if (syntax && line.compare(static_cast<std::size_t>(i), 10, "!#entryuse") == 0) {
+                const auto open = line.find('<', static_cast<std::size_t>(i) + 10);
+                const auto close = open == std::string::npos ? std::string::npos : line.find('>', open + 1);
+                if (open != std::string::npos && close != std::string::npos) {
+                    const std::string importedName = trim(line.substr(open + 1, close - open - 1));
+                    if (static_cast<std::size_t>(i) == open - (open - static_cast<std::size_t>(i))) {
+                        for (const auto& rule : activeConditionalColors) {
+                            if (rule.entry == importedName && rule.token == importedName &&
+                                static_cast<std::size_t>(i) == line.find("!#entryuse")) {
+                                const int tokenStart = static_cast<int>(open + 1);
+                                const int tokenEnd = static_cast<int>(close);
+                                if (i == tokenStart) {
+                                    terminal_.style(rule.color);
+                                    for (; i < tokenEnd; ++i) emit(line[i]);
+                                    terminal_.reset();
+                                    coloredEntryName = true;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (coloredEntryName) continue;
             if (syntax && !syntax->lineComment.empty() &&
                 line.compare(static_cast<std::size_t>(i), syntax->lineComment.size(), syntax->lineComment) == 0) {
                 applyColor("comment");
