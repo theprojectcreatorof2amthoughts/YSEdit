@@ -662,7 +662,7 @@ private:
                 while (i < static_cast<int>(line.size())) {
                     const char ch = line[i++];
                     emit(ch);
-                    if (ch == quote && (i < 2 || line[i - 2] != '\\\\')) break;
+                    if (ch == quote && (i < 2 || line[i - 2] != '\\')) break;
                 }
                 terminal_.reset();
                 continue;
