@@ -230,10 +230,15 @@ private:
         std::string extensions;
         std::string quotes = "\"'";
         std::vector<std::string> variableDeclarations;
+        std::vector<std::string> specialTokens;
+        std::vector<std::string> suffixTokens;
+        std::vector<std::string> bracketTokens;
+        std::vector<std::string> mathTokens;
     };
     std::unordered_map<std::string, std::string> colors_ = {
         {"keyword","#56B6C2"},{"string","#98C379"},{"number","#E5C07B"},
         {"comment","#6B7280"},{"special","#C678DD"},{"variable","#E06C75"},
+        {"suffix","#D19A66"},{"bracket","#ABB2BF"},{"math","#56B6C2"},
         {"line_number","#7F848E"},{"status_bar","bg:#30343B"}
     };
     std::unordered_map<std::string, SyntaxDefinition> syntaxes_;
@@ -333,37 +338,53 @@ private:
             if (!in) continue;
             SyntaxDefinition definition;
             std::string section, line;
+            auto appendList = [](std::vector<std::string>& destination, const std::string& value) {
+                std::size_t start = 0;
+                while (start <= value.size()) {
+                    const auto comma = value.find(',', start);
+                    const std::string token = trim(value.substr(start,
+                        comma == std::string::npos ? std::string::npos : comma - start));
+                    if (!token.empty()) destination.push_back(token);
+                    if (comma == std::string::npos) break;
+                    start = comma + 1;
+                }
+            };
             while (std::getline(in, line)) {
                 line = trim(line);
                 if (line.empty() || line[0] == '#' || line[0] == ';') continue;
                 if (line.front() == '[' && line.back() == ']') {
-                    section = line.substr(1, line.size() - 2);
+                    section = trim(line.substr(1, line.size() - 2));
                     continue;
                 }
                 const auto equals = line.find('=');
                 if (equals != std::string::npos) {
                     const std::string key = trim(line.substr(0, equals));
                     const std::string value = trim(line.substr(equals + 1));
-                    if (key == "extensions") definition.extensions = value;
-                    else if (key == "line") definition.lineComment = value;
-                    else if (key == "quotes") definition.quotes = value;
-                    else if (key == "declarations") {
-                        std::size_t start = 0;
-                        while (start <= value.size()) {
-                            const auto comma = value.find(',', start);
-                            const std::string declaration = trim(value.substr(start,
-                                comma == std::string::npos ? std::string::npos : comma - start));
-                            if (!declaration.empty()) definition.variableDeclarations.push_back(declaration);
-                            if (comma == std::string::npos) break;
-                            start = comma + 1;
-                        }
-                    }
+                    if (section == "syntax" && key == "extensions") definition.extensions = value;
+                    else if (section == "comments" && key == "line") definition.lineComment = value;
+                    else if (section == "strings" && key == "quotes") definition.quotes = value;
+                    else if (section == "variables" && key == "declarations")
+                        appendList(definition.variableDeclarations, value);
                     continue;
                 }
                 if (section == "keywords") definition.keywords.insert(line);
                 else if (section == "comments" && definition.lineComment.empty()) definition.lineComment = line;
                 else if (section == "strings" && line.size() == 1) definition.quotes += line;
+                else if (section == "special") definition.specialTokens.push_back(line);
+                else if (section == "suffix") definition.suffixTokens.push_back(line);
+                else if (section == "brackets") definition.bracketTokens.push_back(line);
+                else if (section == "math") definition.mathTokens.push_back(line);
             }
+            auto longestFirst = [](std::vector<std::string>& tokens) {
+                std::sort(tokens.begin(), tokens.end(), [](const std::string& a, const std::string& b) {
+                    return a.size() > b.size();
+                });
+                tokens.erase(std::unique(tokens.begin(), tokens.end()), tokens.end());
+            };
+            longestFirst(definition.specialTokens);
+            longestFirst(definition.suffixTokens);
+            longestFirst(definition.bracketTokens);
+            longestFirst(definition.mathTokens);
             if (!definition.extensions.empty())
                 syntaxes_[entry.path().stem().string()] = std::move(definition);
         }
@@ -614,6 +635,18 @@ private:
                 ++visual;
             }
         };
+        auto matches = [&](const std::vector<std::string>& tokens, int position,
+                           std::string& matched) {
+            if (!syntax) return false;
+            for (const auto& token : tokens) {
+                if (!token.empty() && line.compare(static_cast<std::size_t>(position),
+                        token.size(), token) == 0) {
+                    matched = token;
+                    return true;
+                }
+            }
+            return false;
+        };
         for (int i = 0; i < static_cast<int>(line.size());) {
             if (syntax && !syntax->lineComment.empty() &&
                 line.compare(static_cast<std::size_t>(i), syntax->lineComment.size(), syntax->lineComment) == 0) {
@@ -622,19 +655,50 @@ private:
                 terminal_.reset();
                 break;
             }
-            if (syntax && syntax->keywords.count("!#") && line.compare(static_cast<std::size_t>(i), 2, "!#") == 0) {
-                applyColor("special"); emit(line[i++]); emit(line[i++]); terminal_.reset(); continue;
-            }
             if (syntax && syntax->quotes.find(line[i]) != std::string::npos) {
                 const char quote = line[i];
                 applyColor("string");
                 emit(line[i++]);
                 while (i < static_cast<int>(line.size())) {
-                    const char ch = line[i++]; emit(ch);
+                    const char ch = line[i++];
+                    emit(ch);
                     if (ch == quote && (i < 2 || line[i - 2] != '\\')) break;
                 }
-                terminal_.reset(); continue;
+                terminal_.reset();
+                continue;
             }
+
+            // Configured tokens are matched longest-first, so @%$ wins over @%.
+            std::string token;
+            if (syntax && matches(syntax->specialTokens, i, token)) {
+                applyColor("special");
+                for (char ch : token) emit(ch);
+                i += static_cast<int>(token.size());
+                terminal_.reset();
+                continue;
+            }
+            if (syntax && matches(syntax->suffixTokens, i, token)) {
+                applyColor("suffix");
+                for (char ch : token) emit(ch);
+                i += static_cast<int>(token.size());
+                terminal_.reset();
+                continue;
+            }
+            if (syntax && matches(syntax->bracketTokens, i, token)) {
+                applyColor("bracket");
+                for (char ch : token) emit(ch);
+                i += static_cast<int>(token.size());
+                terminal_.reset();
+                continue;
+            }
+            if (syntax && matches(syntax->mathTokens, i, token)) {
+                applyColor("math");
+                for (char ch : token) emit(ch);
+                i += static_cast<int>(token.size());
+                terminal_.reset();
+                continue;
+            }
+
             const bool startsNumber = (line[i] >= '0' && line[i] <= '9') ||
                 (line[i] == '.' && i + 1 < static_cast<int>(line.size()) &&
                  line[i + 1] >= '0' && line[i + 1] <= '9');
@@ -646,15 +710,12 @@ private:
                     while (end < static_cast<int>(line.size()) &&
                         std::isxdigit(static_cast<unsigned char>(line[end]))) ++end;
                 } else {
-                    while (end < static_cast<int>(line.size()) &&
-                        line[end] >= '0' && line[end] <= '9') ++end;
+                    while (end < static_cast<int>(line.size()) && line[end] >= '0' && line[end] <= '9') ++end;
                     if (end < static_cast<int>(line.size()) && line[end] == '.') {
                         ++end;
-                        while (end < static_cast<int>(line.size()) &&
-                            line[end] >= '0' && line[end] <= '9') ++end;
+                        while (end < static_cast<int>(line.size()) && line[end] >= '0' && line[end] <= '9') ++end;
                     }
-                    if (end < static_cast<int>(line.size()) &&
-                        (line[end] == 'e' || line[end] == 'E')) {
+                    if (end < static_cast<int>(line.size()) && (line[end] == 'e' || line[end] == 'E')) {
                         int exponent = end + 1;
                         if (exponent < static_cast<int>(line.size()) &&
                             (line[exponent] == '+' || line[exponent] == '-')) ++exponent;
@@ -666,7 +727,8 @@ private:
                 }
                 applyColor("number");
                 while (i < end) emit(line[i++]);
-                terminal_.reset(); continue;
+                terminal_.reset();
+                continue;
             }
             if (wordChar(line[i])) {
                 int end = i;
@@ -675,7 +737,8 @@ private:
                 if (syntax && syntax->keywords.count(word)) applyColor("keyword");
                 else if (isDeclaredVariable(word, syntax)) applyColor("variable");
                 while (i < end) emit(line[i++]);
-                terminal_.reset(); continue;
+                terminal_.reset();
+                continue;
             }
             emit(line[i++]);
         }
