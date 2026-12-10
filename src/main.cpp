@@ -234,11 +234,18 @@ private:
         std::vector<std::string> suffixTokens;
         std::vector<std::string> bracketTokens;
         std::vector<std::string> mathTokens;
+        struct ConditionalRule {
+            std::string entry;
+            std::string section;
+        };
+        std::vector<ConditionalRule> conditionalRules;
+        std::unordered_map<std::string, std::vector<std::string>> conditionalSections;
     };
     std::unordered_map<std::string, std::string> colors_ = {
         {"keyword","#56B6C2"},{"string","#98C379"},{"number","#E5C07B"},
         {"comment","#6B7280"},{"special","#C678DD"},{"variable","#E06C75"},
         {"suffix","#D19A66"},{"bracket","#ABB2BF"},{"math","#56B6C2"},
+        {"conditional","#4EC9B0"},
         {"line_number","#7F848E"},{"status_bar","bg:#30343B"}
     };
     std::unordered_map<std::string, SyntaxDefinition> syntaxes_;
@@ -356,6 +363,28 @@ private:
                     section = trim(line.substr(1, line.size() - 2));
                     continue;
                 }
+                if (section == "if") {
+                    const std::string prefix = "if !#entryuse follw <";
+                    if (line.rfind(prefix, 0) == 0) {
+                        const auto entryEnd = line.find('>', prefix.size());
+                        if (entryEnd != std::string::npos) {
+                            const auto useStart = line.find("use [", entryEnd + 1);
+                            if (useStart != std::string::npos) {
+                                const auto sectionEnd = line.find(']', useStart + 5);
+                                if (sectionEnd != std::string::npos) {
+                                    SyntaxDefinition::ConditionalRule rule;
+                                    rule.entry = trim(line.substr(prefix.size(),
+                                        entryEnd - prefix.size()));
+                                    rule.section = trim(line.substr(useStart + 5,
+                                        sectionEnd - (useStart + 5)));
+                                    if (!rule.entry.empty() && !rule.section.empty())
+                                        definition.conditionalRules.push_back(std::move(rule));
+                                }
+                            }
+                        }
+                    }
+                    continue;
+                }
                 const auto equals = line.find('=');
                 if (equals != std::string::npos) {
                     const std::string key = trim(line.substr(0, equals));
@@ -374,6 +403,10 @@ private:
                 else if (section == "suffix") definition.suffixTokens.push_back(line);
                 else if (section == "brackets") definition.bracketTokens.push_back(line);
                 else if (section == "math") definition.mathTokens.push_back(line);
+                else if (!section.empty() && section != "syntax" &&
+                         section != "comments" && section != "strings" &&
+                         section != "variables")
+                    definition.conditionalSections[section].push_back(line);
             }
             auto longestFirst = [](std::vector<std::string>& tokens) {
                 std::sort(tokens.begin(), tokens.end(), [](const std::string& a, const std::string& b) {
@@ -385,6 +418,8 @@ private:
             longestFirst(definition.suffixTokens);
             longestFirst(definition.bracketTokens);
             longestFirst(definition.mathTokens);
+            for (auto& sectionTokens : definition.conditionalSections)
+                longestFirst(sectionTokens.second);
             if (!definition.extensions.empty())
                 syntaxes_[entry.path().stem().string()] = std::move(definition);
         }
@@ -623,8 +658,32 @@ private:
         return false;
     }
 
+    bool entryIsImported(const std::string& entryName) const {
+        for (const auto& sourceLine : lines_) {
+            const auto directive = sourceLine.find("!#entryuse");
+            if (directive == std::string::npos) continue;
+            const auto open = sourceLine.find('<', directive + 10);
+            if (open == std::string::npos) continue;
+            const auto close = sourceLine.find('>', open + 1);
+            if (close == std::string::npos) continue;
+            if (trim(sourceLine.substr(open + 1, close - open - 1)) == entryName)
+                return true;
+        }
+        return false;
+    }
+
     void drawSyntax(const std::string& line, int startColumn, int width) {
         const SyntaxDefinition* syntax = syntaxForFile();
+        std::vector<std::string> activeConditionalTokens;
+        if (syntax) {
+            for (const auto& rule : syntax->conditionalRules) {
+                if (!entryIsImported(rule.entry)) continue;
+                const auto section = syntax->conditionalSections.find(rule.section);
+                if (section != syntax->conditionalSections.end())
+                    activeConditionalTokens.insert(activeConditionalTokens.end(),
+                        section->second.begin(), section->second.end());
+            }
+        }
         int visual = 0;
         const int endColumn = startColumn + width;
         auto emit = [&](char ch) {
@@ -668,8 +727,16 @@ private:
                 continue;
             }
 
-            // Configured tokens are matched longest-first, so @%$ wins over @%.
+            // Entry-dependent tokens are enabled only when their entry is imported.
             std::string token;
+            if (syntax && matches(activeConditionalTokens, i, token)) {
+                applyColor("conditional");
+                for (char ch : token) emit(ch);
+                i += static_cast<int>(token.size());
+                terminal_.reset();
+                continue;
+            }
+            // Configured tokens are matched longest-first, so @%$ wins over @%.
             if (syntax && matches(syntax->specialTokens, i, token)) {
                 applyColor("special");
                 for (char ch : token) emit(ch);
